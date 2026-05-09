@@ -1,0 +1,17 @@
+apiVersion: 1
+
+datasources:
+  - name: InfluxDB
+    uid: influxdb-invernadero
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    jsonData:
+      version: Flux
+      organization: invernadero
+      defaultBucket: sensores
+      tlsSkipVerify: true
+    secureJsonData:
+      token: invernadero-super-secret-token
+    isDefault: true
+    editable: false

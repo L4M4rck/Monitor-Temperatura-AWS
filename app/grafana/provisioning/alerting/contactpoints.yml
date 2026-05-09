@@ -1,0 +1,11 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Gmail Invernadero
+    receivers:
+      - uid: gmail-invernadero
+        type: email
+        settings:
+          addresses: marcoacosta2002@gmail.com
+          singleEmail: false

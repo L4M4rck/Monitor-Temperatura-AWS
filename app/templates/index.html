@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor IoT — {{ location }}</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0f1117;
+      --surface:  #1a1d27;
+      --surface2: #22263a;
+      --border:   #2e3350;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+      --orange:   #f97316;
+      --blue:     #38bdf8;
+      --green:    #22c55e;
+      --red:      #ef4444;
+      --radius:   12px;
+    }
+
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+    /* ── Header ── */
+    header {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 16px 32px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .header-left h1 { font-size: 1.2rem; font-weight: 700; }
+    .header-left p  { font-size: 0.72rem; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: .05em; }
+
+    .status-badge {
+      display: flex; align-items: center; gap: 7px; font-size: .78rem; font-weight: 600;
+      padding: 6px 14px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); transition: all .3s;
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s; }
+    .status-badge.online  { border-color: var(--green); color: var(--green); }
+    .status-badge.online  .status-dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .status-badge.offline { border-color: var(--red);   color: var(--red); }
+    .status-badge.offline .status-dot { background: var(--red); }
+
+    /* ── Layout ── */
+    main { max-width: 1200px; margin: 0 auto; padding: 28px 24px; }
+    .section-label { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 12px; }
+
+    /* ── Device card ── */
+    .device-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px 22px; display: flex; align-items: center; gap: 16px; margin-bottom: 28px;
+    }
+    .device-icon { width: 44px; height: 44px; background: var(--surface2); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; }
+    .device-info h2 { font-size: 1rem; font-weight: 600; }
+    .device-info p  { font-size: .78rem; color: var(--muted); margin-top: 2px; }
+
+    /* ── Metric cards ── */
+    .cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 28px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; }
+    .card-label { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+    .card-value { font-size: 2.4rem; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+    .card-value .unit { font-size: 1rem; font-weight: 500; color: var(--muted); margin-left: 2px; }
+    .card-sub { font-size: .72rem; color: var(--muted); margin-top: 6px; }
+    .card.temp .card-value { color: var(--orange); }
+    .card.hum  .card-value { color: var(--blue); }
+    .card.avg-temp .card-value, .card.avg-hum .card-value { font-size: 1.9rem; opacity: .8; }
+    .card.avg-temp .card-value { color: var(--orange); }
+    .card.avg-hum  .card-value { color: var(--blue); }
+
+    /* ── Charts ── */
+    .range-selector { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .range-btn {
+      padding: 6px 16px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--muted); font-size: .78rem; font-weight: 600; cursor: pointer; transition: all .2s;
+    }
+    .range-btn:hover  { border-color: var(--blue); color: var(--text); }
+    .range-btn.active { background: #0c4a6e; border-color: var(--blue); color: var(--blue); }
+
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 28px; }
+    @media (max-width: 768px) { .charts-grid { grid-template-columns: 1fr; } }
+
+    .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+    .chart-title { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 14px; display: flex; align-items: center; gap: 6px; }
+    .chart-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .chart-wrapper { position: relative; height: 180px; }
+
+    /* ── Tabla de registros ── */
+    .records-header {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
+    }
+    .records-header .left { display: flex; align-items: center; gap: 16px; }
+    .records-title { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+    .records-count { font-size: .78rem; color: var(--muted); }
+
+    .export-btn {
+      display: flex; align-items: center; gap: 7px;
+      padding: 8px 18px; border-radius: 8px; border: 1px solid var(--blue);
+      background: #0c4a6e; color: var(--blue); font-size: .82rem; font-weight: 600;
+      cursor: pointer; transition: all .2s; text-decoration: none;
+    }
+    .export-btn:hover { background: var(--blue); color: #fff; }
+    .export-btn svg { width: 14px; height: 14px; fill: currentColor; }
+
+    .table-wrapper {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden; margin-bottom: 16px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    thead th {
+      background: var(--surface2); color: var(--muted); font-size: .68rem;
+      font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+      padding: 11px 16px; text-align: left; border-bottom: 1px solid var(--border);
+    }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background .15s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--surface2); }
+    tbody td { padding: 10px 16px; color: var(--text); }
+    td.temp { color: var(--orange); font-weight: 600; }
+    td.hum  { color: var(--blue);   font-weight: 600; }
+    td.dev  { color: var(--muted);  font-size: .75rem; }
+
+    .no-data-row td { text-align: center; color: var(--muted); padding: 32px; }
+
+    /* ── Paginación ── */
+    .pagination {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin-bottom: 28px;
+    }
+    .pagination .info { font-size: .78rem; color: var(--muted); }
+    .page-btns { display: flex; gap: 6px; }
+    .page-btn {
+      padding: 6px 14px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--muted); font-size: .78rem; font-weight: 600;
+      cursor: pointer; transition: all .2s;
+    }
+    .page-btn:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+    .page-btn:disabled { opacity: .35; cursor: default; }
+    .page-btn.active  { background: #0c4a6e; border-color: var(--blue); color: var(--blue); }
+
+    /* ── Footer ── */
+    .footer-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: .72rem; color: var(--muted); padding-top: 16px; border-top: 1px solid var(--border); flex-wrap: wrap; gap: 8px;
+    }
+    .pulse { animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>🌱 Monitor IoT — Temperatura &amp; Humedad</h1>
+    <p>Sistema de monitoreo en tiempo real</p>
+  </div>
+  <div class="status-badge" id="status-badge">
+    <span class="status-dot"></span>
+    <span id="status-text">Conectando...</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- Dispositivo -->
+  <p class="section-label">Dispositivo</p>
+  <div class="device-card">
+    <div class="device-icon">📡</div>
+    <div class="device-info">
+      <h2>{{ device_id }}</h2>
+      <p>{{ location }}</p>
+    </div>
+  </div>
+
+  <!-- Lecturas actuales -->
+  <p class="section-label">Lectura actual</p>
+  <div class="cards-grid">
+    <div class="card temp">
+      <div class="card-label">🌡️ Temperatura</div>
+      <div class="card-value" id="val-temp">—<span class="unit">°C</span></div>
+      <div class="card-sub" id="sub-temp">Última lectura</div>
+    </div>
+    <div class="card hum">
+      <div class="card-label">💧 Humedad</div>
+      <div class="card-value" id="val-hum">—<span class="unit">%</span></div>
+      <div class="card-sub">Lectura más reciente</div>
+    </div>
+    <div class="card avg-temp">
+      <div class="card-label">📊 Prom. Temp</div>
+      <div class="card-value" id="val-avg-temp">—<span class="unit">°C</span></div>
+      <div class="card-sub" id="sub-avg-temp">Período seleccionado</div>
+    </div>
+    <div class="card avg-hum">
+      <div class="card-label">📊 Prom. Humedad</div>
+      <div class="card-value" id="val-avg-hum">—<span class="unit">%</span></div>
+      <div class="card-sub" id="sub-avg-hum">Período seleccionado</div>
+    </div>
+  </div>
+
+  <!-- Gráficas -->
+  <p class="section-label">Histórico reciente</p>
+  <div class="range-selector">
+    <button class="range-btn active" data-horas="1">1h</button>
+    <button class="range-btn" data-horas="6">6h</button>
+    <button class="range-btn" data-horas="24">24h</button>
+    <button class="range-btn" data-horas="168">7d</button>
+  </div>
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-title"><span class="chart-dot" style="background:#f97316"></span>Temperatura (°C)</div>
+      <div class="chart-wrapper"><canvas id="chart-temp"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title"><span class="chart-dot" style="background:#38bdf8"></span>Humedad (%)</div>
+      <div class="chart-wrapper"><canvas id="chart-hum"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Tabla de registros -->
+  <div class="records-header">
+    <div class="left">
+      <span class="records-title">Registros almacenados</span>
+      <span class="records-count" id="records-count">— registros</span>
+    </div>
+    <a class="export-btn" href="/api/export" download>
+      <svg viewBox="0 0 20 20"><path d="M10 2a1 1 0 011 1v9.586l2.293-2.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 111.414-1.414L9 12.586V3a1 1 0 011-1zM3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"/></svg>
+      Exportar CSV
+    </a>
+  </div>
+
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Fecha / Hora</th>
+          <th>Temperatura</th>
+          <th>Humedad</th>
+          <th>Dispositivo</th>
+        </tr>
+      </thead>
+      <tbody id="records-tbody">
+        <tr class="no-data-row"><td colspan="5">Cargando registros...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <span class="info" id="page-info">—</span>
+    <div class="page-btns">
+      <button class="page-btn" id="btn-prev" onclick="changePage(-1)" disabled>← Anterior</button>
+      <button class="page-btn" id="btn-next" onclick="changePage(1)"  disabled>Siguiente →</button>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <span>ESP32-CAM → <code>http://{{ esp32_ip }}/datos</code> · Polling cada {{ poll_interval }}s</span>
+    <span>Última actualización: <span id="last-update">—</span> <span class="pulse">●</span></span>
+  </div>
+
+</main>
+
+<script>
+  const POLL_MS        = Math.max(10000, {{ poll_interval }} * 1000);
+  const POLLING_ACTIVE = {{ 'true' if polling_active else 'false' }};
+  let horasActivas = 1;
+  let currentPage  = 1;
+  const PER_PAGE   = 50;
+  let lastRecordsJSON = '';
+
+  // ── Charts ─────────────────────────────────────────────────────────────────
+  function makeChart(id, color) {
+    const ctx = document.getElementById(id).getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 180);
+    grad.addColorStop(0, color + '40');
+    grad.addColorStop(1, color + '00');
+    return new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets: [{ data: [], borderColor: color, backgroundColor: grad, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, fill: true, tension: 0.3 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#64748b', maxTicksLimit: 6, font: { size: 10 } }, grid: { color: '#2e3350' } },
+          y: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: '#2e3350' }, beginAtZero: false }
+        }
+      }
+    });
+  }
+  const chartTemp = makeChart('chart-temp', '#f97316');
+  const chartHum  = makeChart('chart-hum',  '#38bdf8');
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  function fmtTime(iso, horas) {
+    const d = new Date(iso + 'Z');
+    if (horas <= 1)  return d.toLocaleTimeString('es-CO', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    if (horas <= 24) return d.toLocaleTimeString('es-CO', { hour:'2-digit', minute:'2-digit' });
+    return d.toLocaleDateString('es-CO', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+  }
+  function fmtDateTime(iso) {
+    return new Date(iso + 'Z').toLocaleString('es-CO', {
+      year:'numeric', month:'2-digit', day:'2-digit',
+      hour:'2-digit', minute:'2-digit', second:'2-digit'
+    });
+  }
+  function setStatus(online) {
+    const badge = document.getElementById('status-badge');
+    const text  = document.getElementById('status-text');
+    if (!POLLING_ACTIVE) {
+      badge.className = 'status-badge';
+      text.textContent = 'Datos históricos';
+      return;
+    }
+    badge.className = 'status-badge ' + (online ? 'online' : 'offline');
+    text.textContent = online ? 'En línea' : 'Sin conexión';
+  }
+
+  // ── Fetch latest ───────────────────────────────────────────────────────────
+  async function fetchLatest() {
+    try {
+      const res  = await fetch('/api/latest');
+      if (!res.ok) { setStatus(false); return; }
+      const data = await res.json();
+      document.getElementById('val-temp').innerHTML = `${data.temperature}<span class="unit">°C</span>`;
+      document.getElementById('val-hum').innerHTML  = `${data.humidity}<span class="unit">%</span>`;
+      document.getElementById('sub-temp').textContent = 'Último: ' + fmtDateTime(data.timestamp);
+      document.getElementById('last-update').textContent = new Date().toLocaleTimeString('es-CO');
+      setStatus(data.esp32_online);
+    } catch { setStatus(false); }
+  }
+
+  // ── Fetch historico ────────────────────────────────────────────────────────
+  async function fetchHistorico() {
+    try {
+      const data  = await (await fetch(`/api/historico?horas=${horasActivas}`)).json();
+      const labels = data.map(r => fmtTime(r.timestamp, horasActivas));
+      chartTemp.data.labels = labels; chartTemp.data.datasets[0].data = data.map(r => r.temperature);
+      chartHum.data.labels  = labels; chartHum.data.datasets[0].data  = data.map(r => r.humidity);
+      chartTemp.update('none'); chartHum.update('none');
+    } catch {}
+  }
+
+  // ── Fetch stats ────────────────────────────────────────────────────────────
+  async function fetchStats() {
+    try {
+      const data  = await (await fetch(`/api/estadisticas?horas=${horasActivas}`)).json();
+      const label = horasActivas === 168 ? 'Últimos 7 días' : `Últimas ${horasActivas}h`;
+      document.getElementById('val-avg-temp').innerHTML = data.avg_temp !== null ? `${data.avg_temp}<span class="unit">°C</span>` : '—<span class="unit">°C</span>';
+      document.getElementById('val-avg-hum').innerHTML  = data.avg_humidity !== null ? `${data.avg_humidity}<span class="unit">%</span>` : '—<span class="unit">%</span>';
+      document.getElementById('sub-avg-temp').textContent = label;
+      document.getElementById('sub-avg-hum').textContent  = label;
+    } catch {}
+  }
+
+  // ── Fetch registros (tabla) ────────────────────────────────────────────────
+  async function fetchRegistros(page = 1) {
+    try {
+      const data = await (await fetch(`/api/registros?page=${page}&per_page=${PER_PAGE}`)).json();
+      currentPage = data.page;
+
+      // Actualizar contador
+      document.getElementById('records-count').textContent = `${data.total.toLocaleString()} registros`;
+
+      // Actualizar info de paginación
+      const from = ((page - 1) * PER_PAGE) + 1;
+      const to   = Math.min(page * PER_PAGE, data.total);
+      document.getElementById('page-info').textContent =
+        data.total > 0 ? `Mostrando ${from}–${to} de ${data.total}` : 'Sin registros';
+
+      // Botones paginación
+      document.getElementById('btn-prev').disabled = page <= 1;
+      document.getElementById('btn-next').disabled = page >= data.pages;
+
+      // Renderizar filas solo si los datos cambiaron
+      const newJSON = JSON.stringify(data.data);
+      const tbody = document.getElementById('records-tbody');
+      if (!data.data.length) {
+        if (lastRecordsJSON !== 'empty') {
+          tbody.innerHTML = '<tr class="no-data-row"><td colspan="5">Sin registros aún. Esperando lecturas del ESP32...</td></tr>';
+          lastRecordsJSON = 'empty';
+        }
+        return;
+      }
+      if (newJSON === lastRecordsJSON) return;
+      lastRecordsJSON = newJSON;
+      tbody.innerHTML = data.data.map(r => `
+        <tr>
+          <td style="color:var(--muted);font-size:.75rem">${r.id}</td>
+          <td>${fmtDateTime(r.timestamp)}</td>
+          <td class="temp">${r.temperature} °C</td>
+          <td class="hum">${r.humidity} %</td>
+          <td class="dev">${r.device_id}</td>
+        </tr>
+      `).join('');
+    } catch (e) {
+      document.getElementById('records-tbody').innerHTML =
+        '<tr class="no-data-row"><td colspan="5">Error cargando registros</td></tr>';
+    }
+  }
+
+  function changePage(delta) {
+    fetchRegistros(currentPage + delta);
+  }
+
+  // ── Range buttons ──────────────────────────────────────────────────────────
+  document.querySelectorAll('.range-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      horasActivas = parseInt(btn.dataset.horas);
+      fetchHistorico();
+      fetchStats();
+    });
+  });
+
+  // ── Polling loop ───────────────────────────────────────────────────────────
+  async function refresh() {
+    await fetchLatest();
+    await fetchHistorico();
+    await fetchStats();
+    await fetchRegistros(currentPage);
+  }
+
+  refresh();
+  setInterval(refresh, POLL_MS);
+</script>
+</body>
+</html>

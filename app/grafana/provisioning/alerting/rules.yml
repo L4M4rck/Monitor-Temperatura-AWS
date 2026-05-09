@@ -1,0 +1,108 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: Invernadero Alertas
+    folder: Invernadero
+    interval: 1m
+    rules:
+
+      # --- Alerta: Temperatura > 35°C (zona roja) ----------------------------
+      - uid: alert-temp-alta
+        title: "Temperatura Alta (>35°C)"
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: influxdb-invernadero
+            model:
+              datasource:
+                type: influxdb
+                uid: influxdb-invernadero
+              query: |
+                from(bucket: "sensores")
+                  |> range(start: -5m)
+                  |> filter(fn: (r) => r._measurement == "sensor_data")
+                  |> filter(fn: (r) => r._field == "temperature")
+                  |> last()
+              refId: A
+          - refId: B
+            datasourceUid: "-100"
+            model:
+              conditions:
+                - evaluator:
+                    params: [35]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: "-100"
+              expression: A
+              refId: B
+              type: threshold
+        noDataState: NoData
+        execErrState: Error
+        for: 5s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Temperatura critica en el invernadero"
+          description: "La temperatura supero 35°C. Valor actual: {{ $values.A }} °C"
+
+      # --- Alerta: Humedad < 30% (zona roja) ---------------------------------
+      - uid: alert-humedad-baja
+        title: "Humedad Baja (<30%)"
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: influxdb-invernadero
+            model:
+              datasource:
+                type: influxdb
+                uid: influxdb-invernadero
+              query: |
+                from(bucket: "sensores")
+                  |> range(start: -5m)
+                  |> filter(fn: (r) => r._measurement == "sensor_data")
+                  |> filter(fn: (r) => r._field == "humidity")
+                  |> last()
+              refId: A
+          - refId: B
+            datasourceUid: "-100"
+            model:
+              conditions:
+                - evaluator:
+                    params: [30]
+                    type: lt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: "-100"
+              expression: A
+              refId: B
+              type: threshold
+        noDataState: NoData
+        execErrState: Error
+        for: 5s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Humedad critica en el invernadero"
+          description: "La humedad bajo de 30%. Valor actual: {{ $values.A }} %"

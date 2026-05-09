@@ -1,0 +1,30 @@
+# Credenciales y secretos
+aws/sensor-iot-key.pem
+aws/aws-resources.env
+app/.env
+
+# Vagrant
+.vagrant/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+*.code-workspace
+
+# CSV de datos del sensor
+app/sensor_data.csv
+
+# Logs
+*.log
